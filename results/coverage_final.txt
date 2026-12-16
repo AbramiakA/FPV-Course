@@ -1,0 +1,27 @@
+Name                                          Stmts   Miss  Cover   Missing
+---------------------------------------------------------------------------
+fpv_course/__init__.py                            0      0   100%
+fpv_course/flight_state.py                       15      0   100%
+fpv_course/flight_test_node.py                  249     64    74%   244-245, 248-249, 259-265, 268-274, 279, 333-334, 381-383, 389-404, 421-428, 443-460, 464, 525, 539-540, 557-588, 591-599
+fpv_course/grid_map.py                           46      1    98%   47
+fpv_course/handlers/__init__.py                  14      0   100%
+fpv_course/handlers/arming.py                    30     14    53%   10, 15-16, 19-27, 38-43
+fpv_course/handlers/following_path.py           113     22    81%   21, 39, 42, 64-68, 73-77, 108-109, 114-115, 118-119, 158, 177-178, 195, 204-207, 247-255
+fpv_course/handlers/handler.py                    8      2    75%   5, 11
+fpv_course/handlers/landing.py                   22     14    36%   8, 13-14, 20-36
+fpv_course/handlers/planning.py                  38     19    50%   9, 13-53, 61-62, 68, 71-72, 80-89
+fpv_course/handlers/prearm_check.py              29     19    34%   10, 15-16, 19-25, 28-41
+fpv_course/handlers/replanning.py                60      7    88%   9, 23-24, 27, 64-65, 78
+fpv_course/handlers/setting_guided.py            22     14    36%   8, 13-14, 20-36
+fpv_course/handlers/taking_off.py                31     21    32%   10, 15-16, 19-27, 32-46
+fpv_course/handlers/waiting_for_altitude.py      24     17    29%   8, 13-34
+fpv_course/handlers/waiting_for_landing.py       17      3    82%   7, 13, 16
+fpv_course/handlers/waiting_for_system.py        21     15    29%   7, 12-31
+fpv_course/logger.py                             42      0   100%
+fpv_course/main.py                               60     60     0%   1-155
+fpv_course/mission_manager.py                    16      0   100%
+fpv_course/path_follower.py                      15      0   100%
+fpv_course/planner.py                           255     15    94%   141, 159, 230, 273-274, 286-287, 304-305, 322, 366, 369, 406, 542-543
+fpv_course/safety_monitor.py                     28      2    93%   50, 53
+---------------------------------------------------------------------------
+TOTAL                                          1155    309    73%
