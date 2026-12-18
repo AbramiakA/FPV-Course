@@ -17,6 +17,9 @@ class SettingGuidedHandler(FlightStateHandler):
             )
 
     def guided_mode_callback(self, node: "FlightTestNode", future) -> None:
+        if node.state != FlightState.SETTING_GUIDED:
+            return
+
         node.request_in_progress = False
 
         try:

@@ -1,0 +1,28 @@
+[INFO] [1797561813.912893452] [obstacle_spawner]: Loaded 15 walls
+[INFO] [1797561813.915039691] [obstacle_spawner]: Waiting for a new flight path
+[INFO] [1797561901.894450341] [obstacle_spawner]: Received path: 14 points
+[INFO] [1797561928.300671443] [obstacle_spawner]: Received path: 18 points
+[INFO] [1797561948.040413945] [obstacle_spawner]: Received path: 27 points
+[INFO] [1797562077.780586411] [obstacle_spawner]: Received path: 28 points
+[INFO] [1797562186.144950850] [obstacle_spawner]: Received path: 8 points
+[INFO] [1797562212.208327971] [obstacle_spawner]: Received path: 35 points
+[INFO] [1797562440.958649459] [obstacle_spawner]: Received path: 2 points
+[INFO] [1797562484.327901593] [obstacle_spawner]: Received path: 18 points
+[INFO] [1797562537.514099728] [obstacle_spawner]: Checking candidate: (-6.205067517560364, 4.859412069447012)
+[INFO] [1797562539.812671472] [obstacle_spawner]: Candidate rejected: no safe bypass
+[INFO] [1797562540.148913988] [obstacle_spawner]: Checking candidate: (-6.2051014908508275, 5.056714938303786)
+[INFO] [1797562541.882402669] [obstacle_spawner]: Candidate rejected: no safe bypass
+[INFO] [1797562542.826009640] [obstacle_spawner]: Checking candidate: (-6.204994485285607, 5.046714203587294)
+[INFO] [1797562544.477418151] [obstacle_spawner]: Candidate rejected: no safe bypass
+[INFO] [1797562545.306083655] [obstacle_spawner]: Checking candidate: (-6.20499869035603, 5.046714668769538)
+[INFO] [1797562547.033040114] [obstacle_spawner]: Candidate rejected: no safe bypass
+[INFO] [1797562765.514561621] [obstacle_spawner]: Received path: 14 points
+[INFO] [1797562838.026983549] [obstacle_spawner]: Checking candidate: (-6.225892443657282, 4.364864840770837)
+[INFO] [1797562838.659852074] [obstacle_spawner]: A* CHECK PASSED: shifted obstacle, safe bypass
+[INFO] [1797562838.661806447] [obstacle_spawner]: Verified spawn: drone_map=(-7.957072151888751, 6.185271072830801), obstacle_map=(-6.214206079795921, 4.414466551408465), route_point=(-5.954213771762255, 4.412466610577437), segment=11, route_distance=6.62 m
+[INFO] [1797562838.666368327] [obstacle_spawner]: Path before spawn: [(-8.134516834554333, -0.3769274001840337), (-7.934516831574101, 7.123072711574675), (-7.8345168300839845, 7.52307271753514), (-7.68451682784881, 7.723072720515372), (-7.43451682412352, 7.873072722750546), (-7.234516821143288, 7.923072723495604), (-6.934516816672939, 7.973072724240662), (-6.384516808477301, 7.873072722750546), (-6.1845168054970685, 7.723072720515372), (-6.034516803261894, 7.473072716790082), (-5.984516802516836, 7.273072713809849), (-5.934516801771778, 6.973072709339501), (-5.984516802516836, 0.4730726124819533), (-6.284516806987185, 0.4730726124819533)]
+[INFO] [1797562838.682957340] [obstacle_spawner]: Spawning obstacle at world (-6.226, 4.365)
+data: true
+
+
+[INFO] [1797562840.262526557] [obstacle_spawner]: Dynamic obstacle created

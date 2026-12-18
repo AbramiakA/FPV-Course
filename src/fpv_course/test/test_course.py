@@ -277,6 +277,14 @@ def node():
     n.planning_grid = ([0]*144, 12, 12, 0, 0, 1)
 
     n.max_speed, n.kp = 0.5, 0.5
+    n.stop_speed = 0.08
+    n.stop_hold = 0.4
+    n.drift_timeout = 5.0
+    n.braking_time = 0.8
+    n.goal_tracking_tolerance = 0.04
+    n.close_path_tolerance = 0.01
+    n.repeat_block_distance = 0.15
+    n.max_repeated_blocks = 3
     n.path_tolerance, n.waypoint_tolerance = 0.1, 0.2
 
     n.remaining_path_blocked.return_value = False
@@ -345,29 +353,55 @@ def test_plan_failure(node, monkeypatch):
 
 def test_replan_resume(node, monkeypatch):
     node.remaining_path_blocked.return_value = True
+    node.odometry = NS(
+        twist=NS(twist=NS(linear=NS(x=0.5, y=0.0)))
+    )
 
     path = [(5.5, 5.5), (6.5, 6.5), (7.5, 5.5)]
+    create = Mock(return_value=path)
 
     monkeypatch.setattr(
         'fpv_course.handlers.replanning.create_route',
-        lambda *a, **kw: path
+        create
     )
 
-    ReplanningHandler().handle(node)
+    handler = ReplanningHandler()
+    clock = node.get_clock().now()
 
+    clock.nanoseconds = 0
+    handler.handle(node)
+    create.assert_not_called()
+
+    node.odometry.twist.twist.linear.x = 0.0
+
+    clock.nanoseconds = 200_000_000
+    handler.handle(node)
+    create.assert_not_called()
+
+    clock.nanoseconds = 400_000_000
+    handler.handle(node)
+    create.assert_not_called()
+
+    clock.nanoseconds = 800_000_000
+    handler.handle(node)
+
+    create.assert_called_once()
     node.publish_velocity.assert_called_with(0, 0)
-    node.publish_path.assert_called_once_with(path)
-
     assert node.path == path
     assert node.state == FlightState.FOLLOWING_PATH
 
 
 def test_replan_timeout(node):
+    node.odometry = NS(
+        twist=NS(twist=NS(linear=NS(x=0.0, y=0.0)))
+    )
+
     handler = ReplanningHandler()
+
+    node.get_clock().now().nanoseconds = 0
     handler.handle(node)
 
     node.get_clock().now().nanoseconds = 31_000_000_000
-
     handler.handle(node)
 
     node.fail.assert_called_once_with(
@@ -376,6 +410,7 @@ def test_replan_timeout(node):
 
 
 def test_arm_failure(node):
+    node.state = FlightState.ARMING
     future = Mock()
     future.result.side_effect = RuntimeError('test')
 
@@ -428,19 +463,32 @@ def test_wait_for_map(node, monkeypatch):
         create
     )
 
+    node.odometry = NS(
+        twist=NS(twist=NS(linear=NS(x=0.0, y=0.0)))
+    )
+
+    node.replan_map = node.map_msg
+    node.remaining_path_blocked.return_value = False
+
     handler = ReplanningHandler()
+    clock = node.get_clock().now()
+
+    clock.nanoseconds = 0
     handler.handle(node)
 
+    clock.nanoseconds = 600_000_000
+    handler.handle(node)
+    create.assert_not_called()
+
+    node.current_map_position.return_value = (5.7, 5.5)
+    handler.handle(node)
     create.assert_not_called()
 
     node.map_msg = NS(info=NS(resolution=0.1))
-
     handler.handle(node)
-
     create.assert_called_once()
 
     handler.handle(node)
-
     assert create.call_count == 1
     node.publish_velocity.assert_called_with(0, 0)
 
@@ -456,3 +504,98 @@ def test_position_drift(node):
     node.publish_velocity.assert_called_with(0, 0)
 
     assert node.state == FlightState.FOLLOWING_PATH
+
+
+def test_late_arm_response(node):
+    node.state = FlightState.LANDING
+    node.request_in_progress = True
+
+    future = Mock()
+
+    ArmingHandler().arm_callback(node, future)
+
+    assert node.state == FlightState.LANDING
+    assert node.request_in_progress is True
+    future.result.assert_not_called()
+
+
+def test_route_publication(node, monkeypatch):
+    from fpv_course.handlers.planning import create_route
+
+    path = [(0.0, 0.0), (1.0, 0.0)]
+
+    node.map_msg = NS(
+        data=[0],
+        info=NS(
+            width=1,
+            height=1,
+            resolution=1.0,
+            origin=NS(position=NS(x=0.0, y=0.0))
+        )
+    )
+
+    def fake_plan(*args, **kwargs):
+        args[-1].update(
+            expanded_cells=2,
+            straight_moves=1,
+            diagonal_moves=0,
+            turns=0
+        )
+        return path
+
+    monkeypatch.setattr(
+        "fpv_course.handlers.planning.plan_route",
+        fake_plan
+    )
+
+    assert create_route(node, path[0], path[-1]) == path
+
+    node.publish_path.assert_called_once_with(path)
+
+    assert node.mission_logger.planned_distance == 1.0
+    assert node.mission_logger.planning_time_ms >= 0.0
+
+
+@pytest.mark.parametrize(
+    'distance, angle, lookahead, expected',
+    [
+        (1.0, 0.0, 1.15, True),
+        (1.0, 1.57079632679, 1.15, False),
+        (1.0, 0.0, 0.7, False),
+        (2.0, 0.0, 1.15, False),
+    ]
+)
+def test_early_path_obstacle(distance, angle, lookahead, expected):
+    from fpv_course.safety_monitor import path_obstacle_ahead
+
+    scan = NS(
+        ranges=[distance],
+        angle_min=angle,
+        angle_increment=0.1,
+        range_min=0.5,
+        range_max=10.0
+    )
+
+    assert path_obstacle_ahead(
+        scan, 0.0, 0.0, lookahead
+    ) is expected
+
+
+def test_drift_recovery_timeout(node):
+    handler = FollowingPathHandler()
+
+    node.get_clock().now().nanoseconds = 0
+    node.remaining_path_blocked.side_effect = [True, False]
+
+    handler.handle(node)
+
+    assert node.path_index == 1
+
+    node.remaining_path_blocked.side_effect = None
+    node.remaining_path_blocked.return_value = True
+    node.get_clock().now().nanoseconds = 6_000_000_000
+
+    handler.handle(node)
+
+    assert node.state == FlightState.REPLANNING
+    node.publish_velocity.assert_called_with(0, 0)

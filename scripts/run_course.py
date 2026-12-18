@@ -1,4 +1,6 @@
 import argparse
+import re
+import yaml
 import json
 import os
 import shutil
@@ -51,7 +53,8 @@ def check_environment():
     for package in (
         "fpv_course",
         "slam_toolbox",
-        "ardupilot_gz_bringup"
+        "ardupilot_gz_bringup",
+        "ardupilot_gz_gazebo"
     ):
         if not query(["ros2", "pkg", "prefix", package]).strip():
             raise RuntimeError(f"Package not found: {package}")
@@ -157,6 +160,53 @@ def stop_process(process, grace):
     return not group_alive(process)
 
 
+def event_times(output, event):
+    times = []
+
+    for line in output.splitlines():
+        if event not in line:
+            continue
+
+        match = re.search(r"\[(\d+\.\d+)\]", line)
+
+        if match:
+            times.append(float(match.group(1)))
+
+    return times
+
+
+def obstacle_response_confirmed(mission_output, obstacle_output, limit):
+    created = event_times(obstacle_output, "Dynamic obstacle created")
+    if not created:
+        return False
+
+    stage = 0
+    for line in mission_output.splitlines():
+        times = event_times(line, "")
+        if not times or times[0] < created[0]:
+            continue
+
+        if "Blocked:" in line:
+            stage = 1
+
+        elif stage == 1 and "Braking before replanning" in line:
+            stage = 2
+
+        elif stage >= 2 and "Replanning attempt:" in line:
+            speed = re.search(r"speed=([0-9]+[.][0-9]+) m/s", line)
+            stage = 3 if speed and float(speed[1]) <= limit else 2
+
+        elif "New path planned:" in line:
+            stage = 4 if stage == 3 else 0
+
+        elif "State: FOLLOWING_PATH" in line:
+            if stage == 4:
+                return True
+            stage = 0
+
+    return False
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="FPV course simulation runner"
@@ -169,21 +219,22 @@ def main():
             "startup",
             "baseline",
             "static",
-            "dynamic"
+            "dynamic",
+            "combined"
         ]
     )
 
     parser.add_argument(
         "--speed",
         type=float,
-        choices=[0.3, 0.5, 0.7],
-        default=0.5
+        default=None
     )
 
     args = parser.parse_args()
 
-    if args.scenario in ("static", "dynamic") and args.speed != 0.5:
-        parser.error("Obstacle scenarios use the baseline speed 0.5")
+    if args.speed is not None:
+        if not 0.3 <= args.speed <= 1.0:
+            parser.error("Speed must be between 0.3 and 1.0 m/s")
 
     processes = []
     exit_code = 0
@@ -232,12 +283,12 @@ def main():
         sim, _ = start("simulator", [
             "ros2", "launch",
             "ardupilot_gz_bringup",
-            "iris_maze.launch.py"
+            "iris_maze.launch.py", "rviz:=false"
         ])
 
         wait_until(simulator_ready, sim, "simulator")
 
-        if args.scenario == "static":
+        if args.scenario in ("static", "combined"):
             create_static_obstacle()
 
         slam, _ = start("slam", [
@@ -250,17 +301,62 @@ def main():
 
         wait_until(slam_ready, slam, "SLAM map topic")
 
+        if args.scenario != "startup":
+            start("rviz", [
+                "rviz2",
+                "-d", str(ROOT / "config" / "course.rviz"),
+                "--ros-args",
+                "-p", "use_sim_time:=true"
+            ])
+
         if args.scenario == "startup":
+            startup, startup_log = start("startup", [
+                "ros2", "run", "fpv_course", "flight_test",
+                "--ros-args",
+                "--params-file", str(CONFIG),
+                "-p", "startup_only:=true"
+            ])
+
+            startup.wait()
+
+            output = startup_log.read_text(
+                encoding="utf-8",
+                errors="replace"
+            )
+
+            print(output)
+
+            if (
+                startup.returncode != 0
+                or "STARTUP DATA AND TF READY" not in output
+            ):
+                raise RuntimeError("Startup readiness check failed")
+
             print("STARTUP CHECK PASSED")
 
         else:
-            if args.scenario == "dynamic":
-                spawner, spawner_log = start("obstacle", [
+            spawner = None
+            spawner_log = None
+
+            if args.scenario in ("dynamic", "combined"):
+                settings = yaml.safe_load(CONFIG.read_text())
+                clearance = settings["flight_test"]["ros__parameters"]["clearance"]
+                obstacle_command = [
                     "python3",
                     str(ROOT / "scripts" / "dynamic_obstacle.py"),
                     "--ros-args",
-                    "-p", "use_sim_time:=true"
-                ])
+                    "-p", "use_sim_time:=true",
+                    "-p", f"clearance:={clearance}"
+                ]
+
+                if args.scenario == "combined":
+                    obstacle_command += [
+                        "-p", "include_static_obstacle:=true"
+                    ]
+
+                spawner, spawner_log = start(
+                    "obstacle", obstacle_command
+                )
 
                 wait_until(
                     lambda: "Waiting for a new flight path"
@@ -272,12 +368,20 @@ def main():
                     "dynamic obstacle spawner"
                 )
 
-            mission, mission_log = start("mission", [
+            mission_command = [
                 "ros2", "run", "fpv_course", "flight_test",
                 "--ros-args",
-                "--params-file", str(CONFIG),
-                "-p", f"max_speed:={args.speed}"
-            ], grace=135)
+                "--params-file", str(CONFIG)
+            ]
+
+            if args.speed is not None:
+                mission_command += [
+                    "-p", f"max_speed:={args.speed}"
+                ]
+
+            mission, mission_log = start(
+                "mission", mission_command, grace=135
+            )
 
             with mission_log.open(
                 encoding="utf-8",
@@ -286,6 +390,15 @@ def main():
 
                 while mission.poll() is None:
                     print(stream.read(), end="", flush=True)
+
+                    if (
+                        spawner is not None
+                        and spawner.poll() not in (None, 0)
+                    ):
+                        raise RuntimeError(
+                            "Dynamic obstacle creation failed"
+                        )
+
                     time.sleep(0.2)
 
                 print(stream.read(), end="", flush=True)
@@ -314,6 +427,56 @@ def main():
             if not result.get("success"):
                 raise RuntimeError("Mission was not successful")
 
+            if spawner is not None:
+                spawner.wait(timeout=15)
+
+                obstacle_output = spawner_log.read_text(
+                    encoding="utf-8",
+                    errors="replace"
+                )
+
+                if (
+                    spawner.returncode != 0
+                    or "Dynamic obstacle created" not in obstacle_output
+                ):
+                    raise RuntimeError(
+                        "Dynamic obstacle creation not confirmed"
+                    )
+
+                print("DYNAMIC OBSTACLE CONFIRMED")
+
+                if not obstacle_response_confirmed(
+                    text, obstacle_output,
+                    settings["flight_test"]["ros__parameters"]["stop_speed"]
+                ):
+                    raise RuntimeError(
+                        "Obstacle response sequence not confirmed"
+                    )
+
+                print("STOP, REPLAN AND RESUME CONFIRMED")
+
+            parameters = yaml.safe_load(
+                CONFIG.read_text()
+            )["flight_test"]["ros__parameters"]
+
+            result["scenario"] = args.scenario
+            result["max_speed_m_s"] = (
+                args.speed if args.speed is not None
+                else parameters["max_speed"]
+            )
+
+            if spawner is not None:
+                result["dynamic_obstacle_created"] = True
+                result["replanning_after_spawn"] = True
+
+            scenario_file = RESULTS / f"{prefix}_result.json"
+
+            scenario_file.write_text(
+                json.dumps(result, indent=4) + "\n",
+                encoding="utf-8"
+            )
+
+            print(f"Scenario result: {scenario_file}")
             print("MISSION SUCCESS")
 
     except KeyboardInterrupt:

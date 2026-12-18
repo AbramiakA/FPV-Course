@@ -1,0 +1,101 @@
+[INFO] [1797561816.839440051] [flight_test]: Mission node started
+[INFO] [1797561818.493414187] [flight_test]: Mission waypoints: [(-4.599999999695382, -0.8), (-6.399999999695383, -1.4), (-8.199999999695383, -0.5), (-6.399999999695383, 0.4), (-4.599999999695382, 1.4)]
+[INFO] [1797561818.497350936] [flight_test]: All required data and services are available
+[INFO] [1797561818.499603828] [flight_test]: State: PREARM_CHECK
+[WARN] [1797561819.562759232] [flight_test]: Waiting for vehicle readiness: Vehicle is Not Armable
+[WARN] [1797561831.918820192] [flight_test]: Waiting for vehicle readiness: Vehicle is Not Armable
+[WARN] [1797561843.344039185] [flight_test]: Waiting for vehicle readiness: Vehicle is Not Armable
+[WARN] [1797561854.911199695] [flight_test]: Waiting for vehicle readiness: Vehicle is Not Armable
+[INFO] [1797561863.623720459] [flight_test]: Pre-arm check passed: Vehicle is Armable
+[INFO] [1797561863.626136612] [flight_test]: State: SETTING_GUIDED
+[INFO] [1797561864.732939543] [flight_test]: Requesting flight mode 4
+[INFO] [1797561864.751008533] [flight_test]: GUIDED mode enabled
+[INFO] [1797561864.751912485] [flight_test]: State: ARMING
+[INFO] [1797561865.845456499] [flight_test]: Requesting motor arming
+[INFO] [1797561865.896877355] [flight_test]: Motors armed
+[INFO] [1797561865.898717476] [flight_test]: State: TAKING_OFF
+[INFO] [1797561867.007491959] [flight_test]: Requesting takeoff to 2.0 m
+[INFO] [1797561867.016840287] [flight_test]: Takeoff command accepted
+[INFO] [1797561867.019302808] [flight_test]: State: WAITING_FOR_ALTITUDE
+[INFO] [1797561895.397984392] [flight_test]: Target altitude reached
+[INFO] [1797561899.050321800] [flight_test]: Stabilization completed
+[INFO] [1797561899.052009656] [flight_test]: State: PLANNING
+[INFO] [1797561901.925844408] [flight_test]: Requested goal: (-4.599999999695382, -0.8), Planned endpoint: (-4.537233795067134, -0.9050942808890703), Endpoint offset: 0.122 m
+[INFO] [1797561901.927045075] [flight_test]: Path planned: 14 points
+[INFO] [1797561901.928048547] [flight_test]: State: FOLLOWING_PATH
+[WARN] [1797561920.805893105] [flight_test]: Blocked segment 3: (3.0127663174366326, -0.20509427045825745) -> (3.1627663196718068, -0.45509427418354775)
+[WARN] [1797561920.811997092] [flight_test]: Blocked: LiDAR=False, Map=True, Position=(1.25399159130557, 0.09554822186091998), Target=(2.412766308495936, 0.044905733267032844), Repeated=1
+[INFO] [1797561920.812982680] [flight_test]: State: REPLANNING
+[INFO] [1797561921.749686949] [flight_test]: Braking before replanning
+[INFO] [1797561927.391798197] [flight_test]: Replanning attempt: start=(1.521861998067211, 0.08638692486345065), elapsed=1.20s, speed=0.017 m/s
+[INFO] [1797561928.298099035] [flight_test]: Requested goal: (-4.599999999695382, -0.8), Planned endpoint: (-4.53991717540819, -0.6758098911256667), Endpoint offset: 0.138 m
+[INFO] [1797561928.299766040] [flight_test]: New path planned: 18 points
+[INFO] [1797561928.301066978] [flight_test]: State: FOLLOWING_PATH
+[WARN] [1797561940.809115604] [flight_test]: Blocked segment 12: (0.8100829043130222, 2.324190153577817) -> (-0.48991711505848734, 2.7741901602833394)
+[WARN] [1797561940.815927118] [flight_test]: Blocked: LiDAR=False, Map=True, Position=(1.3430241591697487, 1.0821122109470023), Target=(1.2600829110185447, 1.4241901401667718), Repeated=1
+[INFO] [1797561940.817538828] [flight_test]: State: REPLANNING
+[INFO] [1797561941.748155237] [flight_test]: Braking before replanning
+[INFO] [1797561946.479959228] [flight_test]: Replanning attempt: start=(1.2845466172555964, 1.3072378187295757), elapsed=1.00s, speed=0.041 m/s
+[INFO] [1797561948.031623129] [flight_test]: Requested goal: (-4.599999999695382, -0.8), Planned endpoint: (-4.494859001656668, -0.7018394770663772), Endpoint offset: 0.144 m
+[INFO] [1797561948.033211665] [flight_test]: New path planned: 27 points
+[INFO] [1797561948.035184623] [flight_test]: State: FOLLOWING_PATH
+[WARN] [1797562070.808520431] [flight_test]: Blocked segment 2: (0.9051410788096028, 4.8481606056350675) -> (-4.494859001656668, 4.798160604890009)
+[WARN] [1797562070.815345660] [flight_test]: Blocked: LiDAR=False, Map=True, Position=(1.3812392728668121, 4.776829488258055), Target=(1.2051410832799512, 4.798160604890009), Repeated=1
+[INFO] [1797562070.817561892] [flight_test]: State: REPLANNING
+[INFO] [1797562071.711813638] [flight_test]: Braking before replanning
+[INFO] [1797562075.574985791] [flight_test]: Replanning attempt: start=(1.3391731568604075, 4.773994248164826), elapsed=0.80s, speed=0.022 m/s
+[INFO] [1797562077.771666278] [flight_test]: Requested goal: (-4.599999999695382, -0.8), Planned endpoint: (-4.57841789714392, -0.6518394763213191), Endpoint offset: 0.150 m
+[INFO] [1797562077.773159141] [flight_test]: New path planned: 28 points
+[INFO] [1797562077.776324241] [flight_test]: State: FOLLOWING_PATH
+[WARN] [1797562179.993903834] [flight_test]: Blocked segment 0: (-1.3592535455927002, 7.611833144822787) -> (-4.478417895653804, 6.298160627241751)
+[WARN] [1797562180.000409578] [flight_test]: Blocked: LiDAR=False, Map=True, Position=(-1.3592535455927002, 7.611833144822787), Target=(-4.478417895653804, 6.298160627241751), Repeated=1
+[INFO] [1797562180.002800613] [flight_test]: State: REPLANNING
+[INFO] [1797562180.928990331] [flight_test]: Braking before replanning
+[WARN] [1797562184.809912068] [flight_test]: Blocked segment 0: (-1.433920190398492, 7.580566787294015) -> (-4.478417895653804, 6.298160627241751)
+[INFO] [1797562184.812295739] [flight_test]: Replanning attempt: start=(-1.433920190398492, 7.580566787294015), elapsed=0.80s, speed=0.013 m/s
+[INFO] [1797562186.143302078] [flight_test]: Requested goal: (-4.599999999695382, -0.8), Planned endpoint: (-4.501894697339186, -0.6888216105353546), Endpoint offset: 0.148 m
+[INFO] [1797562186.145159036] [flight_test]: New path planned: 8 points
+[INFO] [1797562186.147359828] [flight_test]: State: FOLLOWING_PATH
+[WARN] [1797562205.131364598] [flight_test]: Blocked segment 6: (-3.10189467647756, 6.41117849526289) -> (-4.501894697339186, -0.6888216105353546)
+[WARN] [1797562205.138300421] [flight_test]: Blocked: LiDAR=False, Map=True, Position=(-2.404021462113998, 7.317018017305802), Target=(-2.8018946720072115, 7.211178507183819), Repeated=1
+[INFO] [1797562205.145684393] [flight_test]: State: REPLANNING
+[INFO] [1797562206.527787401] [flight_test]: Braking before replanning
+[INFO] [1797562211.371446943] [flight_test]: Replanning attempt: start=(-2.6643119981213625, 7.248493073628699), elapsed=1.00s, speed=0.044 m/s
+[INFO] [1797562212.195677957] [flight_test]: Requested goal: (-4.599999999695382, -0.8), Planned endpoint: (-4.716667588691884, -0.7430377481408108), Endpoint offset: 0.130 m
+[INFO] [1797562212.197232538] [flight_test]: New path planned: 35 points
+[INFO] [1797562212.199216969] [flight_test]: State: FOLLOWING_PATH
+[INFO] [1797562439.647788389] [flight_test]: Waypoint reached, error: 0.151 m
+[INFO] [1797562439.651990867] [flight_test]: State: PLANNING
+[INFO] [1797562440.942744570] [flight_test]: Requested goal: (-6.399999999695383, -1.4), Planned endpoint: (-6.319575617483057, -1.3184685286378937), Endpoint offset: 0.115 m
+[INFO] [1797562440.944835976] [flight_test]: Path planned: 2 points
+[INFO] [1797562440.946334752] [flight_test]: State: FOLLOWING_PATH
+[INFO] [1797562480.891778225] [flight_test]: Waypoint reached, error: 0.143 m
+[INFO] [1797562480.893945193] [flight_test]: State: PLANNING
+[INFO] [1797562484.319669387] [flight_test]: Requested goal: (-8.199999999695383, -0.5), Planned endpoint: (-8.119575644305147, -0.38982984873434035), Endpoint offset: 0.136 m
+[INFO] [1797562484.321379574] [flight_test]: Path planned: 18 points
+[INFO] [1797562484.328183436] [flight_test]: State: FOLLOWING_PATH
+[INFO] [1797562763.568846818] [flight_test]: Waypoint reached, error: 0.162 m
+[INFO] [1797562763.574766837] [flight_test]: State: PLANNING
+[INFO] [1797562765.490604708] [flight_test]: Requested goal: (-6.399999999695383, 0.4), Planned endpoint: (-6.284516806987185, 0.4730726124819533), Endpoint offset: 0.137 m
+[INFO] [1797562765.492417542] [flight_test]: Path planned: 14 points
+[INFO] [1797562765.495501682] [flight_test]: State: FOLLOWING_PATH
+[WARN] [1797562919.886891117] [flight_test]: Blocked: LiDAR=True, Map=False, Position=(-5.928940359522422, 5.764125234860624), Target=(-5.984516802516836, 0.4730726124819533), Repeated=1
+[INFO] [1797562919.889746898] [flight_test]: State: REPLANNING
+[INFO] [1797562921.053008702] [flight_test]: Braking before replanning
+[INFO] [1797562929.167480601] [flight_test]: Replanning attempt: start=(-5.932205388521998, 5.5190181754960355), elapsed=1.20s, speed=0.031 m/s
+[INFO] [1797562929.755753648] [flight_test]: Requested goal: (-6.399999999695383, 0.4), Planned endpoint: (-6.284516806987185, 0.4730726124819533), Endpoint offset: 0.137 m
+[INFO] [1797562929.757607198] [flight_test]: New path planned: 5 points
+[INFO] [1797562929.760217360] [flight_test]: State: FOLLOWING_PATH
+[INFO] [1797563029.312645949] [flight_test]: Waypoint reached, error: 0.144 m
+[INFO] [1797563029.316089270] [flight_test]: State: PLANNING
+[INFO] [1797563030.730758069] [flight_test]: Requested goal: (-4.599999999695382, 1.4), Planned endpoint: (-4.732466348312139, 1.352187114340813), Endpoint offset: 0.141 m
+[INFO] [1797563030.732958941] [flight_test]: Path planned: 2 points
+[INFO] [1797563030.739353002] [flight_test]: State: FOLLOWING_PATH
+[INFO] [1797563070.440776266] [flight_test]: Waypoint reached, error: 0.179 m
+[INFO] [1797563070.442928847] [flight_test]: State: LANDING
+[INFO] [1797563071.247014945] [flight_test]: Requesting flight mode 9
+[INFO] [1797563071.270782993] [flight_test]: LAND mode enabled
+[INFO] [1797563071.272019989] [flight_test]: State: WAITING_FOR_LANDING
+[INFO] [1797563142.457635466] [flight_test]: Landing completed
+[INFO] [1797563142.459727657] [flight_test]: Mission completed successfully
+[INFO] [1797563142.492370759] [flight_test]: Results saved: /home/anna/fpv_course/results/mission_0.5_20261218_050542.json

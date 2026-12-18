@@ -1,0 +1,22 @@
+{
+    "planned_distance_m": 105.10838238049345,
+    "traveled_distance_m": 63.72119974346027,
+    "planning_time_ms": 4988.428968001244,
+    "expanded_cells": 364151,
+    "replans": 4,
+    "straight_moves": 2326,
+    "diagonal_moves": 0,
+    "turns": 106,
+    "mission_duration_s": 227.397,
+    "min_lidar_distance_m": 0.6094727516174316,
+    "waypoint_errors_m": [
+        0.14488191971654366,
+        0.17857464833651113,
+        0.16036113075908867,
+        0.15277343164401563,
+        0.17054405363894945
+    ],
+    "success": true,
+    "scenario": "static",
+    "max_speed_m_s": 0.5
+}

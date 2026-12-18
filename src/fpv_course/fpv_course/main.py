@@ -1,4 +1,5 @@
 import time
+import math
 from datetime import datetime
 from pathlib import Path
 
@@ -52,7 +53,34 @@ def load_timeouts(node):
         "executor_spin_timeout", 0.2
     ).value
 
+    values = list(timeouts.values()) + [
+        interrupt_timeout,
+        spin_timeout,
+        replan_wall_min,
+        replan_wall_factor
+    ]
+
+    if not all(
+        math.isfinite(value) and value > 0
+        for value in values
+    ):
+        raise ValueError("Timeouts must be positive and finite")
+
     return timeouts, interrupt_timeout, spin_timeout
+
+
+def run_startup_check(node, timeout, spin_timeout):
+    deadline = time.monotonic() + timeout
+
+    while rclpy.ok() and time.monotonic() < deadline:
+        if node.state == FlightState.PREARM_CHECK:
+            node.get_logger().info("STARTUP DATA AND TF READY")
+            return 0
+
+        rclpy.spin_once(node, timeout_sec=spin_timeout)
+
+    node.get_logger().error("Startup readiness timeout")
+    return 1
 
 
 def main(args=None):
@@ -74,6 +102,25 @@ def main(args=None):
 
     timeouts, interrupt_timeout, spin_timeout = load_timeouts(node)
 
+    startup_only = node.declare_parameter(
+        "startup_only", False
+    ).value
+
+    if startup_only:
+        try:
+            return run_startup_check(
+                node,
+                timeouts[FlightState.WAITING_FOR_SYSTEM],
+                spin_timeout
+            )
+        except KeyboardInterrupt:
+            return 130
+        finally:
+            node.destroy_node()
+
+            if rclpy.ok():
+                rclpy.shutdown()
+
     try:
         while rclpy.ok() and node.state not in terminal_states:
             if node.state != previous_state:
@@ -89,6 +136,25 @@ def main(args=None):
                 and mission_started is None
             ):
                 mission_started = node.get_clock().now()
+
+            if (
+                mission_started is not None
+                and not node.mission_failed
+                and node.state not in (
+                    FlightState.LANDING,
+                    FlightState.WAITING_FOR_LANDING
+                )
+            ):
+                mission_elapsed = (
+                    node.get_clock().now() - mission_started
+                ).nanoseconds / 1e9
+
+                if (
+                    mission_elapsed < 0
+                    or mission_elapsed >= node.mission_timeout
+                ):
+                    node.fail("Mission time limit or clock reset")
+                    continue
 
             elapsed = time.monotonic() - state_started
             timeout = timeouts.get(node.state)
@@ -152,4 +218,4 @@ def main(args=None):
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

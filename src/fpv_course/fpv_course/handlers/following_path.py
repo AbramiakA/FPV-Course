@@ -25,6 +25,9 @@ class FollowingPathHandler(FlightStateHandler):
     def __init__(self):
         self.last_block_position = None
         self.repeated_blocks = 0
+        self.drift_path = None
+        self.drift_since_ns = None
+        self.drift_position = None
 
     def clearance_speed(self, node, position):
         data, width, height, ox, oy, resolution = (
@@ -41,7 +44,7 @@ class FollowingPathHandler(FlightStateHandler):
         if get_cell(data, col, row, width) == 100:
             return 0.0
 
-        braking_time = 0.8
+        braking_time = node.braking_time
 
         radius = math.ceil(
             (node.max_speed * braking_time + resolution)
@@ -118,10 +121,20 @@ class FollowingPathHandler(FlightStateHandler):
             node.fail("Invalid path")
             return
 
+        recovering_drift = False
         map_blocked = node.remaining_path_blocked(position)
 
+        if self.drift_path is not node.path or node.path_index > 1:
+            self.drift_path = node.path
+            self.drift_since_ns = None
 
+        if (
+            self.drift_since_ns is not None
+            and math.dist(position, self.drift_position) > 0.15
+        ):
+            self.drift_since_ns = None
 
+        now = node.get_clock().now().nanoseconds
 
         if (
             map_blocked
@@ -129,82 +142,133 @@ class FollowingPathHandler(FlightStateHandler):
             and distance_to_target(position, node.path[0])
                 <= node.path_tolerance
         ):
-            node.path_index = 0
+            if self.drift_since_ns is None:
+                self.drift_since_ns = now
+                self.drift_position = position
 
-            if node.remaining_path_blocked(position):
-                node.path_index = 1
-            else:
-                map_blocked = False
-                node.get_logger().info(
-                    "Using first path cell after position drift"
+            if now - self.drift_since_ns >= int(node.drift_timeout * 1e9):
+                node.get_logger().warn(
+                    "Position recovery stalled; replanning"
                 )
 
-        target = node.path[node.path_index]
-        error = distance_to_target(position, target)
+            else:
+                node.path_index = 0
+
+                if node.remaining_path_blocked(position):
+                    node.path_index = 1
+                else:
+                    map_blocked = False
+                    recovering_drift = True
+                    node.get_logger().info(
+                        "Using first path cell after position drift"
+                    )
+
+        if (
+            node.path_index == 0
+            and len(node.path) > 1
+            and self.drift_since_ns is not None
+            and now - self.drift_since_ns >= int(node.drift_timeout * 1e9)
+            and not self.can_skip_point(node, position)
+        ):
+            map_blocked = True
+
+            node.get_logger().warn(
+                "Position recovery stalled; replanning"
+            )
 
         speed_limit = (
             0.0 if map_blocked
             else self.clearance_speed(node, position)
         )
 
-        is_last_point = (
-            node.path_index == len(node.path) - 1
-        )
+        while True:
+            target = node.path[node.path_index]
+            error = distance_to_target(position, target)
 
-        if is_last_point:
-            tolerance = 0.04
-
-        elif speed_limit < node.max_speed:
-            tolerance = min(
-                node.path_tolerance,
-                node.planning_grid[5] / 2
+            is_last_point = (
+                node.path_index == len(node.path) - 1
             )
 
-        else:
-            tolerance = node.path_tolerance
-
-        if not map_blocked and error <= tolerance:
             if is_last_point:
-                node.publish_velocity(0.0, 0.0)
+                tolerance = node.goal_tracking_tolerance
 
+            elif speed_limit < node.max_speed:
+                tolerance = min(
+                    node.path_tolerance,
+                    node.planning_grid[5] / 2
+                )
+
+            else:
+                tolerance = node.path_tolerance
+
+            if (
+                not is_last_point
+                and not map_blocked
+                and not recovering_drift
+                and speed_limit >= node.max_speed
+                and tolerance < error <= node.transit_lookahead
+                and self.can_skip_point(node, position)
+            ):
+                node.path_index += 1
+                continue
+
+            reached = error <= tolerance
+
+            if is_last_point and not reached and not map_blocked:
                 goal = node.mission.current_target()
 
-                goal_error = distance_to_target(
-                    position, goal
-                )
+                if (
+                    distance_to_target(position, goal)
+                    <= node.waypoint_tolerance
+                    and node.obstacle_ahead(position, target)
+                ):
+                    reached = True
 
-                if goal_error > node.waypoint_tolerance:
-                    node.fail("Waypoint tolerance exceeded")
+            if not map_blocked and reached:
+                if is_last_point:
+                    node.publish_velocity(0.0, 0.0)
+
+                    goal = node.mission.current_target()
+
+                    goal_error = distance_to_target(
+                        position, goal
+                    )
+
+                    if goal_error > node.waypoint_tolerance:
+                        node.fail("Waypoint tolerance exceeded")
+                        return
+
+                    node.mission_logger.record_waypoint(goal_error)
+
+                    node.get_logger().info(
+                        f"Waypoint reached, "
+                        f"error: {goal_error:.3f} m"
+                    )
+
+                    self.last_block_position = None
+                    self.repeated_blocks = 0
+
+                    node.mission.next_target()
+
+                    if node.mission.is_finished():
+                        node.state = FlightState.LANDING
+                    else:
+                        node.state = FlightState.PLANNING
+
                     return
 
-                node.mission_logger.record_waypoint(goal_error)
+                if self.can_skip_point(node, position):
+                    node.path_index += 1
+                    if recovering_drift:
+                        node.publish_velocity(0.0, 0.0)
+                        return
+                    continue
 
-                node.get_logger().info(
-                    f"Waypoint reached, "
-                    f"error: {goal_error:.3f} m"
-                )
+                tolerance = node.close_path_tolerance
 
-                self.last_block_position = None
-                self.repeated_blocks = 0
-
-                node.mission.next_target()
-
-                if node.mission.is_finished():
-                    node.state = FlightState.LANDING
-                else:
-                    node.state = FlightState.PLANNING
-
-                return
-
-            if self.can_skip_point(node, position):
-                node.publish_velocity(0.0, 0.0)
-                node.path_index += 1
-                return
-
-            tolerance = 0.01
-
-            if error <= tolerance:
-                map_blocked = True
+                if error <= tolerance:
+                    map_blocked = True
+            break
 
         lidar_blocked = node.obstacle_ahead(
             position, target
@@ -217,7 +281,7 @@ class FollowingPathHandler(FlightStateHandler):
                 self.last_block_position is None
                 or distance_to_target(
                     position, self.last_block_position
-                ) > 0.15
+                ) > node.repeat_block_distance
             ):
                 self.last_block_position = position
                 self.repeated_blocks = 1
@@ -233,7 +297,7 @@ class FollowingPathHandler(FlightStateHandler):
                 f"Repeated={self.repeated_blocks}"
             )
 
-            if self.repeated_blocks >= 3:
+            if self.repeated_blocks >= node.max_repeated_blocks:
                 node.fail(
                     "Repeated replanning without progress"
                 )
@@ -249,7 +313,7 @@ class FollowingPathHandler(FlightStateHandler):
             target,
             speed_limit,
             tolerance,
-            node.kp
+            node.kp if is_last_point else node.transit_kp
         )
 
         node.publish_velocity(vx, vy)

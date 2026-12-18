@@ -1,0 +1,4 @@
+[INFO] [1797556408.214715980] [flight_test]: Mission node started
+[INFO] [1797556410.924056901] [flight_test]: Mission waypoints: [(-4.599999999695382, -0.8), (-6.399999999695383, -1.4), (-8.199999999695383, -0.5), (-6.399999999695383, 0.4), (-4.599999999695382, 1.4)]
+[INFO] [1797556410.926076489] [flight_test]: All required data and services are available
+[INFO] [1797556410.927865142] [flight_test]: STARTUP DATA AND TF READY

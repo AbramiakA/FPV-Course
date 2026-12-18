@@ -8,8 +8,11 @@ from pathlib import Path as FilePath
 import rclpy
 from rclpy.node import Node
 from rclpy.time import Time
-from rclpy.qos import qos_profile_sensor_data
-from nav_msgs.msg import Path, Odometry
+from rclpy.qos import (
+    QoSProfile, DurabilityPolicy, ReliabilityPolicy,
+    qos_profile_sensor_data
+)
+from nav_msgs.msg import Path, Odometry, OccupancyGrid
 from tf2_ros import Buffer, TransformListener, TransformException
 from ament_index_python.packages import get_package_share_directory
 
@@ -79,12 +82,26 @@ class ObstacleSpawner(Node):
     def __init__(self):
         super().__init__('obstacle_spawner')
 
+        self.clearance = self.declare_parameter("clearance", 0.5).value
         self.walls = load_walls()
+
+        include_static = self.declare_parameter(
+            "include_static_obstacle", False
+        ).value
+
+        if include_static:
+            self.walls.append(
+                (0.05, 1.2, 0.0, 0.3, 0.3)
+            )
+
+        self.spawn_confirmed = False
         self.path = None
         self.odom = None
         self.path_time = 0.0
         self.odom_time = 0.0
-        self.checked_path = None
+        self.map_msg = None
+        self.last_astar_check = 0.0
+        self.path_frame = None
         self.finished = False
 
         self.tf_buffer = Buffer()
@@ -103,6 +120,14 @@ class ObstacleSpawner(Node):
             qos_profile_sensor_data
         )
 
+        self.create_subscription(
+            OccupancyGrid, '/map', self.map_callback,
+            QoSProfile(
+                depth=1,
+                durability=DurabilityPolicy.TRANSIENT_LOCAL,
+                reliability=ReliabilityPolicy.RELIABLE
+            )
+        )
         self.create_timer(0.5, self.try_spawn)
 
         self.get_logger().info(
@@ -117,11 +142,15 @@ class ObstacleSpawner(Node):
             (p.pose.position.x, p.pose.position.y)
             for p in msg.poses
         ]
+        self.path_frame = msg.header.frame_id
         self.path_time = time.monotonic()
 
         self.get_logger().info(
             f'Received path: {len(self.path)} points'
         )
+
+    def map_callback(self, msg):
+        self.map_msg = msg
 
     def odom_callback(self, msg):
         self.odom = msg.pose.pose
@@ -142,61 +171,116 @@ class ObstacleSpawner(Node):
 
         return min(distances)
 
-    def free_line(self, a, b, obstacle):
-        steps = max(1, math.ceil(math.dist(a, b) / 0.05))
 
-        for i in range(steps + 1):
-            t = i / steps
-            x = a[0] + t * (b[0] - a[0])
-            y = a[1] + t * (b[1] - a[1])
 
-            if self.wall_distance(x, y) < 0.55:
+
+
+
+
+    def route_samples(self, path, step=0.1):
+        samples = [(0.0, path[0], -1)]
+        distance = 0.0
+
+        for i, (a, b) in enumerate(zip(path, path[1:])):
+            length = math.dist(a, b)
+
+            if length < 1e-6:
+                continue
+
+            steps = max(1, math.ceil(length / step))
+
+            for j in range(1, steps + 1):
+                t = j / steps
+                point = (
+                    a[0] + t * (b[0] - a[0]),
+                    a[1] + t * (b[1] - a[1])
+                )
+
+                samples.append(
+                    (distance + length * t, point, i)
+                )
+
+            distance += length
+
+        return samples
+
+
+    def can_bypass(self, center, start, to_world, cell_at):
+        from fpv_course.planner import plan_route
+
+        info = self.map_msg.info
+        r = info.resolution
+        w, h = info.width, info.height
+        ox = info.origin.position.x
+        oy = info.origin.position.y
+
+        data = list(self.map_msg.data)
+        cx, cy = to_world(center)
+
+        col = math.floor((center[0] - ox) / r)
+        row = math.floor((center[1] - oy) / r)
+        radius = math.ceil(0.5 / r)
+
+        for j in range(max(0, row-radius), min(h, row+radius+1)):
+            for i in range(max(0, col-radius), min(w, col+radius+1)):
+                x, y = to_world((
+                    ox + (i+0.5)*r,
+                    oy + (j+0.5)*r
+                ))
+
+                if max(abs(x-cx), abs(y-cy)) <= 0.3 + r/math.sqrt(2):
+                    data[j*w+i] = 100
+
+        route = plan_route(
+            data, w, h, ox, oy, r,
+            start, self.path[-1], self.clearance
+        )
+
+        if not route:
+            return False
+
+        for _, point, _ in self.route_samples(route, 0.05):
+            x, y = to_world(point)
+
+            if math.dist((x, y), (cx, cy)) > 2.0:
+                continue
+
+            gap = math.hypot(
+                max(abs(x-cx)-0.3, 0.0),
+                max(abs(y-cy)-0.3, 0.0)
+            )
+
+            if min(gap, self.wall_distance(x, y)) < 0.75:
                 return False
 
-            if math.dist((x, y), obstacle) < 0.98:
+            if cell_at(point) != 0:
                 return False
 
         return True
 
-    def bypass_exists(self, x, y, ux, uy):
-        obstacle = (x, y)
-
-        before = (x - 1.1 * ux, y - 1.1 * uy)
-        after = (x + 1.1 * ux, y + 1.1 * uy)
-
-        for side in (-1, 1):
-            nx = -uy * side * 1.1
-            ny = ux * side * 1.1
-
-            a = (before[0] + nx, before[1] + ny)
-            b = (after[0] + nx, after[1] + ny)
-
-            if (
-                self.free_line(before, a, obstacle)
-                and self.free_line(a, b, obstacle)
-                and self.free_line(b, after, obstacle)
-            ):
-                return True
-
-        return False
-
     def try_spawn(self):
-        if self.finished or not self.path or self.odom is None:
+        if (
+            self.finished
+            or not self.path
+            or len(self.path) < 2
+            or self.odom is None
+            or self.map_msg is None
+        ):
             return
 
-        if not self.walls:
+        if (
+            self.path_frame != 'map'
+            or self.map_msg.header.frame_id != 'map'
+        ):
             return
 
-        if self.checked_path == self.path_time:
+        if (
+            self.odom.position.z < 1.5
+            or time.monotonic() - self.odom_time > 2.0
+        ):
             return
 
-        if time.monotonic() - self.path_time > 8.0:
-            return
-
-        if time.monotonic() - self.odom_time > 2.0:
-            return
-
-        if self.odom.position.z < 1.5:
+        if time.monotonic() - self.last_astar_check < 1.0:
             return
 
         try:
@@ -207,77 +291,156 @@ class ObstacleSpawner(Node):
             return
 
         p = tf.transform.translation
-        q = tf.transform.rotation
+        drone_map = (p.x, p.y)
+        drone = self.odom.position
 
-        if math.dist((p.x, p.y), self.path[0]) > 0.5:
-            return
-
-        self.checked_path = self.path_time
-
-        angle = yaw(self.odom.orientation) - yaw(q)
+        angle = (
+            yaw(self.odom.orientation)
+            - yaw(tf.transform.rotation)
+        )
 
         def to_world(point):
             dx, dy = rotate(
-                point[0] - p.x,
-                point[1] - p.y,
-                angle
+                point[0]-p.x, point[1]-p.y, angle
             )
-            return (
-                self.odom.position.x + dx,
-                self.odom.position.y + dy
-            )
+            return drone.x+dx, drone.y+dy
 
-        path = [to_world(point) for point in self.path]
+        info = self.map_msg.info
+        r = info.resolution
 
-        drone = (
-            self.odom.position.x,
-            self.odom.position.y
-        )
-
-        candidates = []
-
-        for a, b in zip(path, path[1:]):
-            length = math.dist(a, b)
-
-            if length < 0.01:
-                continue
-
-            ux = (b[0] - a[0]) / length
-            uy = (b[1] - a[1]) / length
-
-            steps = max(1, math.ceil(length / 0.1))
-
-            for i in range(steps + 1):
-                t = i / steps
-                x = a[0] + t * (b[0] - a[0])
-                y = a[1] + t * (b[1] - a[1])
-
-                if not 2.0 <= math.dist(drone, (x, y)) <= 3.5:
-                    continue
-
-                if math.dist((x, y), path[-1]) < 1.2:
-                    continue
-
-                if self.wall_distance(x, y) < 0.5:
-                    continue
-
-                candidates.append((x, y, ux, uy))
-
-        random.shuffle(candidates)
-
-        for x, y, ux, uy in candidates:
-            if not self.bypass_exists(x, y, ux, uy):
-                continue
-
-            if time.monotonic() - self.path_time > 8.0:
-                return
-
-            self.spawn(x, y)
+        if r <= 0 or abs(yaw(info.origin.orientation)) > 0.001:
             return
 
-        self.get_logger().info(
-            'No suitable position on this path'
+        def cell_at(point):
+            i = math.floor((point[0]-info.origin.position.x)/r)
+            j = math.floor((point[1]-info.origin.position.y)/r)
+
+            if 0 <= i < info.width and 0 <= j < info.height:
+                return self.map_msg.data[j*info.width+i]
+
+            return -1
+
+        samples = self.route_samples(self.path, 0.2)
+
+        nearest = min(
+            range(len(samples)),
+            key=lambda i: math.dist(
+                samples[i][1], drone_map
+            )
         )
+
+        if math.dist(samples[nearest][1], drone_map) > 0.35:
+            return
+
+        start_s = samples[nearest][0]
+        candidates = []
+
+        for s, point, segment in samples[nearest:]:
+            ahead = s - start_s
+
+            if ahead > 7.0:
+                break
+
+            if (
+                cell_at(point) != 0
+                or self.wall_distance(*to_world(point)) < 0.5
+            ):
+                break
+
+            if (
+                ahead < 3.0
+                or segment < 0
+                or math.dist(point, drone_map) < 2.6
+            ):
+                continue
+
+            a, b = self.path[segment:segment+2]
+
+            if min(math.dist(a, point), math.dist(b, point)) < 1.5:
+                continue
+
+            if math.dist(point, self.path[-1]) < 1.5:
+                continue
+
+            length = math.dist(a, b)
+            ux = (b[0]-a[0])/length
+            uy = (b[1]-a[1])/length
+
+            for side in (-1, 1):
+                nx, ny = -side*uy, side*ux
+
+                center = (
+                    point[0]+0.26*nx,
+                    point[1]+0.26*ny
+                )
+
+                bypass = (
+                    point[0]-0.95*nx,
+                    point[1]-0.95*ny
+                )
+
+                if (
+                    self.wall_distance(*to_world(center)) < 0.55
+                    or cell_at(center) != 0
+                ):
+                    continue
+
+                if (
+                    self.wall_distance(*to_world(bypass)) < 0.75
+                    or cell_at(bypass) != 0
+                ):
+                    continue
+
+                stop = (
+                    point[0]-1.5*ux,
+                    point[1]-1.5*uy
+                )
+
+                candidates.append((
+                    center, stop, point, segment, ahead
+                ))
+
+        if not candidates:
+            return
+
+        center, stop, point, segment, ahead = random.choice(
+            candidates
+        )
+
+        self.last_astar_check = time.monotonic()
+
+        self.get_logger().info(
+            f'Checking candidate: {to_world(center)}'
+        )
+
+        if not self.can_bypass(center, stop, to_world, cell_at):
+            self.get_logger().info(
+                'Candidate rejected: no safe bypass'
+            )
+            return
+
+        if time.monotonic() - self.odom_time > 3.0:
+            return
+
+        x, y = to_world(center)
+
+        self.get_logger().info(
+            'A* CHECK PASSED: shifted obstacle, safe bypass'
+        )
+
+        self.get_logger().info(
+            f'Verified spawn: drone_map={drone_map}, '
+            f'obstacle_map={center}, route_point={point}, '
+            f'segment={segment}, route_distance={ahead:.2f} m'
+        )
+
+        self.get_logger().info(
+            f'Path before spawn: {self.path}'
+        )
+
+        self.spawn(x, y)
+
+
 
     def spawn(self, x, y):
         sdf = (
@@ -316,7 +479,8 @@ class ObstacleSpawner(Node):
 
         print(result.stdout, flush=True)
 
-        if 'data: true' in result.stdout:
+        if result.returncode == 0 and 'data: true' in result.stdout:
+            self.spawn_confirmed = True
             self.get_logger().info(
                 'Dynamic obstacle created'
             )
@@ -341,6 +505,8 @@ def main():
         if rclpy.ok():
             rclpy.shutdown()
 
+    return 0 if node.spawn_confirmed else 1
+
 
 if __name__ == '__main__':
-    main()
+    raise SystemExit(main())

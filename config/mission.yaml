@@ -1,6 +1,7 @@
 flight_test:
   ros__parameters:
     use_sim_time: true
+    startup_only: false
 
     takeoff_altitude: 2.0
     max_speed: 0.5
@@ -10,17 +11,21 @@ flight_test:
     path_tolerance: 0.1
     stop_distance: 0.6
     kp: 0.5
+    transit_kp: 1.0
+    transit_lookahead: 0.2
 
     offsets_x: [4.6, 6.4, 8.2, 6.4, 4.6]
     offsets_y: [0.8, 1.4, 0.5, -0.4, -1.4]
 
     sensor_timeout: 3.0
+    status_wall_timeout: 10.0
     sensor_recovery_timeout: 10.0
 
     replan_timeout: 30.0
 
     timeout_waiting_for_system: 120.0
-    timeout_prearm_check: 30.0
+    timeout_prearm_check: 120.0
+    prearm_retry_interval: 2.0
     timeout_setting_guided: 30.0
     timeout_arming: 30.0
     timeout_taking_off: 60.0
@@ -35,3 +40,21 @@ flight_test:
 
     interrupt_landing_timeout: 120.0
     executor_spin_timeout: 0.2
+
+    map_timeout: 30.0
+    map_wall_timeout: 180.0
+    mission_timeout: 900.0
+    goal_tracking_tolerance: 0.04
+    close_path_tolerance: 0.01
+    stop_speed: 0.08
+    stop_hold: 0.4
+    drift_timeout: 5.0
+    braking_time: 0.8
+    repeat_block_distance: 0.15
+    max_repeated_blocks: 3
+    altitude_tolerance: 0.1
+    stabilization_time: 3.0
+    preferred_clearance_extra: 0.35
+    transit_radius: 0.75
+    goal_margin: 0.01
+    unknown_cell_cost: 2

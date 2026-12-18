@@ -29,6 +29,9 @@ class TakingOffHandler(FlightStateHandler):
         )
 
     def takeoff_callback(self, node: "FlightTestNode", future) -> None:
+        if node.state != FlightState.TAKING_OFF:
+            return
+
         node.request_in_progress = False
 
         try:

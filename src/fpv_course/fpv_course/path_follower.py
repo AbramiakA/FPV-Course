@@ -7,6 +7,7 @@ def distance_to_target(current, target):
 
     return math.hypot(dx, dy)
 
+
 def calculate_velocity(current, target, max_speed, tolerance, kp):
     dx = target[0] - current[0]
     dy = target[1] - current[1]

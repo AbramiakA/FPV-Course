@@ -13,8 +13,8 @@ setup(
     ],
     install_requires=['setuptools'],
     zip_safe=True,
-    maintainer='anna',
-    maintainer_email='anna@todo.todo',
+    maintainer='Anna Abramiak',
+    maintainer_email='152866337+AbramiakA@users.noreply.github.com',
     description='Autonomous UAV navigation in simulation',
     license='Apache-2.0',
     extras_require={

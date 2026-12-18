@@ -1,3 +1,4 @@
+import time
 from typing import TYPE_CHECKING
 
 from ..flight_state import FlightState
@@ -10,6 +11,7 @@ if TYPE_CHECKING:
 
 
 def create_route(node, start, target, replan=False):
+    started = time.perf_counter()
     info = node.map_msg.info
     stats = {}
 
@@ -25,13 +27,22 @@ def create_route(node, start, target, replan=False):
         node.clearance,
         stats,
         waypoint_tolerance=node.waypoint_tolerance,
-        goal_tracking_tolerance=0.04,
-        buffer_cost_ratio=node.buffer_cost_ratio
+        goal_tracking_tolerance=node.goal_tracking_tolerance,
+        buffer_cost_ratio=node.buffer_cost_ratio,
+        preferred_clearance_extra=node.preferred_clearance_extra,
+        transit_radius=node.transit_radius,
+        goal_margin=node.goal_margin,
+        unknown_cell_cost=node.unknown_cell_cost
     )
+
+    if path:
+        node.publish_path(path)
+
+    elapsed_ms = (time.perf_counter() - started) * 1000
 
     node.mission_logger.record_plan(
         path,
-        stats["planning_time_ms"],
+        elapsed_ms if path else 0.0,
         stats["expanded_cells"],
         stats["straight_moves"],
         stats["diagonal_moves"],
@@ -79,8 +90,6 @@ class PlanningHandler(FlightStateHandler):
 
         node.path = path
         node.path_index = 1 if len(path) > 1 else 0
-
-        node.publish_path(path)
 
         node.get_logger().info(
             f"Path planned: {len(path)} points"

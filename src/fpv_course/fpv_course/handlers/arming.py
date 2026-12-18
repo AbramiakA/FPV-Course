@@ -27,6 +27,9 @@ class ArmingHandler(FlightStateHandler):
         node.get_logger().info("Requesting motor arming")
 
     def arm_callback(self, node: "FlightTestNode", future) -> None:
+        if node.state != FlightState.ARMING:
+            return
+
         node.request_in_progress = False
 
         try:

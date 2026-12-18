@@ -12,6 +12,7 @@ from tf2_ros import TransformException
 
 from fpv_course.flight_test_node import FlightTestNode
 from fpv_course.flight_state import FlightState
+from fpv_course.main import run_startup_check
 
 
 @pytest.fixture
@@ -27,8 +28,12 @@ def node():
 
 
 def mark_all_sensors(node):
-    for name in ("scan", "odometry", "status", "pose"):
+    for name in ("scan", "odometry", "status", "pose", "map"):
         node.mark_sensor_received(name)
+
+    node.scan = LaserScan()
+    node.scan.header.frame_id = "base_scan"
+    node.tf_buffer.can_transform = Mock(return_value=True)
 
 
 def test_sensor_readiness(node):
@@ -117,7 +122,14 @@ def test_lidar_obstacle(node):
     scan.ranges = [0.8]
     node.scan_callback(scan)
 
-    assert not node.obstacle_ahead((0, 0), (1, 0))
+    assert node.obstacle_ahead((0, 0), (1, 0))
+
+    assert not node.obstacle_ahead((0, 0), (0.5, 0))
+
+    scan.ranges = [1.3]
+    node.scan_callback(scan)
+
+    assert not node.obstacle_ahead((0, 0), (2, 0))
 
 
 def test_map_update(node):
@@ -162,3 +174,54 @@ def test_missing_transform(node):
 
     assert message.twist.linear.x == 0.0
     assert message.twist.linear.y == 0.0
+
+
+def test_map_timeout(node):
+    mark_all_sensors(node)
+
+    node.map_received_at = (
+        time.monotonic() - node.map_wall_timeout - 1
+    )
+
+    assert not node.sensors_ready()
+
+
+def test_missing_tf_watchdog(node):
+    mark_all_sensors(node)
+
+    node.state = FlightState.FOLLOWING_PATH
+    node.tf_buffer.can_transform = Mock(return_value=False)
+    node.publish_velocity = Mock()
+
+    assert not node.sensor_watchdog()
+    node.publish_velocity.assert_called_with(0.0, 0.0)
+
+
+def test_startup_check_ready(node, monkeypatch):
+    def ready(*args, **kwargs):
+        node.state = FlightState.PREARM_CHECK
+
+    spin = Mock(side_effect=ready)
+
+    monkeypatch.setattr(rclpy, "spin_once", spin)
+
+    assert run_startup_check(node, 1.0, 0.1) == 0
+    spin.assert_called_once()
+
+
+def test_startup_check_timeout(node):
+    assert run_startup_check(node, 0.0, 0.1) == 1
+
+
+@pytest.mark.parametrize("name,value", [
+    ("max_speed", 0.2),
+    ("max_speed", 1.1),
+    ("clearance", 0.2)
+])
+def test_invalid_parameters(node, name, value):
+    setattr(node, name, value)
+
+    offsets_x, offsets_y = zip(*node.offsets)
+
+    with pytest.raises(ValueError):
+        node.validate_parameters(offsets_x, offsets_y)

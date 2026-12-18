@@ -19,7 +19,7 @@ class WaitingForAltitudeHandler(FlightStateHandler):
 
         altitude = node.pose.pose.position.z
 
-        if abs(altitude - node.TAKEOFF_ALTITUDE) > 0.1:
+        if abs(altitude - node.TAKEOFF_ALTITUDE) > node.altitude_tolerance:
             node.hover_started_at = None
             return
 
@@ -29,6 +29,6 @@ class WaitingForAltitudeHandler(FlightStateHandler):
 
         elapsed = time.monotonic() - node.hover_started_at
 
-        if elapsed >= 3.0:
+        if elapsed >= node.stabilization_time:
             node.get_logger().info("Stabilization completed")
             node.state = FlightState.PLANNING

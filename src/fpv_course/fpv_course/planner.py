@@ -32,7 +32,7 @@ def get_neighbors(current):
 
 def astar(data, width, height, start, goal,
           stats=None, goal_cells=None,
-          preferred_grid=None, max_cost=None):
+          preferred_grid=None, max_cost=None, unknown_cell_cost=2):
 
     if stats is not None:
         stats["expanded_cells"] = 0
@@ -116,7 +116,7 @@ def astar(data, width, height, start, goal,
             if cell == 100:
                 continue
 
-            cost = 2 if cell == -1 else 1
+            cost = unknown_cell_cost if cell == -1 else 1
 
             penalty = 0
 
@@ -382,12 +382,11 @@ def create_transit_grid(
     inflated, preferred_grid,
     width, height,
     origin_x, origin_y, resolution,
-    start, target
+    start, target, radius=0.75
 ):
 
     transit_grid = list(preferred_grid)
 
-    radius = 0.75
     steps = math.ceil(radius / resolution) + 1
 
     for point in (start, target):
@@ -421,7 +420,11 @@ def plan_route(data, width, height, origin_x, origin_y,
                resolution, start, target, clearance,
                stats=None, waypoint_tolerance=0.2,
                goal_tracking_tolerance=0.04,
-               buffer_cost_ratio=1.25):
+               buffer_cost_ratio=1.25,
+               preferred_clearance_extra=0.35,
+               transit_radius=0.75,
+               goal_margin=0.01,
+               unknown_cell_cost=2):
 
     started = time.perf_counter()
 
@@ -436,14 +439,14 @@ def plan_route(data, width, height, origin_x, origin_y,
 
     preferred_grid = inflate_obstacles(
         data, width, height, resolution,
-        clearance + 0.35
+        clearance + preferred_clearance_extra
     )
 
     transit_grid = create_transit_grid(
         inflated, preferred_grid,
         width, height,
         origin_x, origin_y, resolution,
-        start, target
+        start, target, transit_radius
     )
 
     start_cell = world_to_grid(
@@ -465,7 +468,7 @@ def plan_route(data, width, height, origin_x, origin_y,
     radius = (
         waypoint_tolerance
         - goal_tracking_tolerance
-        - 0.01
+        - goal_margin
     )
 
     candidates = find_goal_cells(
@@ -504,7 +507,6 @@ def plan_route(data, width, height, origin_x, origin_y,
     selected_grid = inflated
     tested = set()
 
-
     for group in groups:
         goals = frozenset(group)
 
@@ -519,7 +521,8 @@ def plan_route(data, width, height, origin_x, origin_y,
             start_cell, target_cell,
             attempt_stats,
             goal_cells=goals,
-            preferred_grid=preferred_grid
+            preferred_grid=preferred_grid,
+            unknown_cell_cost=unknown_cell_cost
         )
 
         metrics["expanded_cells"] += (
@@ -533,7 +536,7 @@ def plan_route(data, width, height, origin_x, origin_y,
     if path:
 
         base_cost = sum(
-            2 if get_cell(data, *cell, width) == -1 else 1
+            unknown_cell_cost if get_cell(data, *cell, width) == -1 else 1
             for cell in path[1:]
         )
 
@@ -549,7 +552,8 @@ def plan_route(data, width, height, origin_x, origin_y,
                 attempt_stats,
                 goal_cells=goals,
                 preferred_grid=preferred_grid,
-                max_cost=math.floor(base_cost * buffer_cost_ratio)
+                max_cost=math.floor(base_cost * buffer_cost_ratio),
+                unknown_cell_cost=unknown_cell_cost
             )
 
             metrics["expanded_cells"] += (

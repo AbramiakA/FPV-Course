@@ -15,10 +15,19 @@ mav.parm
 *.BIN
 
 results/*
-!results/mission_0.5_20261214_230905.json
-!results/mission_0.5_20261214_233655.json
-!results/mission_0.5_20261214_223921.json
-!results/mission_0.3_20261215_000411.json
-!results/mission_0.7_20261215_003059.json
 !results/unit_tests_final.log
 !results/coverage_final.txt
+!results/auto_startup_20261218_031301_startup.log
+!results/auto_baseline_20261218_032743_result.json
+!results/auto_baseline_20261218_032743_mission.log
+!results/auto_static_20261218_034334_result.json
+!results/auto_static_20261218_034334_mission.log
+!results/auto_baseline_20261218_035558_result.json
+!results/auto_baseline_20261218_035558_mission.log
+!results/auto_baseline_20261218_040909_result.json
+!results/auto_baseline_20261218_040909_mission.log
+!results/auto_baseline_20261218_042851_result.json
+!results/auto_baseline_20261218_042851_mission.log
+!results/auto_combined_20261218_044308_obstacle.log
+!results/auto_combined_20261218_044308_result.json
+!results/auto_combined_20261218_044308_mission.log

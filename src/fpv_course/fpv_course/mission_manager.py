@@ -3,6 +3,7 @@ def calculate_waypoints(start, offsets):
 
     return [(x0 - dx, y0 - dy) for dx, dy in offsets]
 
+
 class MissionManager:
     def __init__(self, waypoints):
         self.waypoints = waypoints

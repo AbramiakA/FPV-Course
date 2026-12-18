@@ -17,6 +17,9 @@ class LandingHandler(FlightStateHandler):
             )
 
     def land_mode_callback(self, node: "FlightTestNode", future) -> None:
+        if node.state != FlightState.LANDING:
+            return
+
         node.request_in_progress = False
 
         try:

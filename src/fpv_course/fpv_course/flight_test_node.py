@@ -31,9 +31,11 @@ from .grid_map import (
 )
 
 from .safety_monitor import (
+    path_obstacle_ahead,
     minimum_distance,
     path_is_blocked,
-    forward_distance
+    forward_distance,
+    sensor_is_stale
 )
 
 
@@ -56,6 +58,7 @@ class FlightTestNode(Node):
         self.odometry = None
         self.hover_started_at = None
 
+        self.map_received_at = None
         self.scan_received_at = None
         self.odometry_received_at = None
         self.status_received_at = None
@@ -63,7 +66,6 @@ class FlightTestNode(Node):
 
         self.sensor_sim_times = {}
         self.sensor_hold_started_at = None
-
 
         self.TAKEOFF_ALTITUDE = self.declare_parameter(
             "takeoff_altitude", 2.0
@@ -97,6 +99,14 @@ class FlightTestNode(Node):
             "kp", 0.5
         ).value
 
+        self.transit_kp = self.declare_parameter(
+            "transit_kp", 1.0
+        ).value
+
+        self.transit_lookahead = self.declare_parameter(
+            "transit_lookahead", 0.2
+        ).value
+
         self.replan_timeout = self.declare_parameter(
             "replan_timeout", 30.0
         ).value
@@ -105,8 +115,72 @@ class FlightTestNode(Node):
             "sensor_timeout", 3.0
         ).value
 
+        self.status_wall_timeout = self.declare_parameter(
+            "status_wall_timeout", 10.0
+        ).value
+
         self.sensor_recovery_timeout = self.declare_parameter(
             "sensor_recovery_timeout", 10.0
+        ).value
+
+        self.prearm_retry_interval = self.declare_parameter(
+            "prearm_retry_interval", 2.0
+        ).value
+
+        self.map_timeout = self.declare_parameter(
+            "map_timeout", 30.0
+        ).value
+
+        self.map_wall_timeout = self.declare_parameter(
+            "map_wall_timeout", 180.0
+        ).value
+
+        self.mission_timeout = self.declare_parameter(
+            "mission_timeout", 900.0
+        ).value
+
+        self.goal_tracking_tolerance = self.declare_parameter(
+            "goal_tracking_tolerance", 0.04
+        ).value
+
+        self.close_path_tolerance = self.declare_parameter(
+            "close_path_tolerance", 0.01
+        ).value
+
+        self.braking_time = self.declare_parameter(
+            "braking_time", 0.8
+        ).value
+
+        self.repeat_block_distance = self.declare_parameter(
+            "repeat_block_distance", 0.15
+        ).value
+
+        self.max_repeated_blocks = self.declare_parameter(
+            "max_repeated_blocks", 3
+        ).value
+
+        self.altitude_tolerance = self.declare_parameter(
+            "altitude_tolerance", 0.1
+        ).value
+
+        self.stabilization_time = self.declare_parameter(
+            "stabilization_time", 3.0
+        ).value
+
+        self.preferred_clearance_extra = self.declare_parameter(
+            "preferred_clearance_extra", 0.35
+        ).value
+
+        self.transit_radius = self.declare_parameter(
+            "transit_radius", 0.75
+        ).value
+
+        self.goal_margin = self.declare_parameter(
+            "goal_margin", 0.01
+        ).value
+
+        self.unknown_cell_cost = self.declare_parameter(
+            "unknown_cell_cost", 2
         ).value
 
         offsets_x = self.declare_parameter(
@@ -116,6 +190,11 @@ class FlightTestNode(Node):
         offsets_y = self.declare_parameter(
             "offsets_y", [0.8, 1.4, 0.5, -0.4, -1.4]
         ).value
+
+        self.stop_speed = self.declare_parameter("stop_speed", 0.08).value
+        self.stop_hold = self.declare_parameter("stop_hold", 0.4).value
+        self.drift_timeout = self.declare_parameter("drift_timeout", 5.0).value
+        self.validate_parameters(offsets_x, offsets_y)
 
         self.offsets = list(zip(offsets_x, offsets_y))
 
@@ -132,13 +211,11 @@ class FlightTestNode(Node):
         self.checked_map = None
         self.planning_grid = None
 
-
         self.tf_buffer = Buffer()
 
         self.tf_listener = TransformListener(
             self.tf_buffer, self
         )
-
 
         self.status_subscription = self.create_subscription(
             Status,
@@ -178,7 +255,6 @@ class FlightTestNode(Node):
             qos_profile_sensor_data
         )
 
-
         self.velocity_pub = self.create_publisher(
             TwistStamped,
             "/ap/v1/cmd_vel",
@@ -190,7 +266,6 @@ class FlightTestNode(Node):
             "/planned_path",
             10
         )
-
 
         self.prearm_client = self.create_client(
             Trigger,
@@ -216,7 +291,6 @@ class FlightTestNode(Node):
             0.2, self.control_loop
         )
 
-
         self.watchdog_clock = Clock(
             clock_type=ClockType.STEADY_TIME
         )
@@ -228,6 +302,85 @@ class FlightTestNode(Node):
         )
 
         self.get_logger().info("Mission node started")
+
+    def validate_parameters(self, offsets_x, offsets_y):
+        positive = (
+            "TAKEOFF_ALTITUDE",
+            "max_speed",
+            "clearance",
+            "waypoint_tolerance",
+            "path_tolerance",
+            "stop_distance",
+            "kp",
+            "transit_kp",
+            "transit_lookahead",
+            "replan_timeout",
+            "sensor_timeout",
+            "status_wall_timeout",
+            "sensor_recovery_timeout",
+            "prearm_retry_interval",
+            "map_timeout",
+            "map_wall_timeout",
+            "mission_timeout",
+            "goal_tracking_tolerance",
+            "close_path_tolerance",
+            "stop_speed",
+            "stop_hold",
+            "drift_timeout",
+            "braking_time",
+            "repeat_block_distance",
+            "altitude_tolerance",
+            "stabilization_time",
+            "transit_radius"
+        )
+
+        for name in positive:
+            value = getattr(self, name)
+
+            if not math.isfinite(value) or value <= 0:
+                raise ValueError(f"Invalid parameter: {name}")
+
+        if not 0.3 <= self.max_speed <= 1.0:
+            raise ValueError("Speed must be between 0.3 and 1.0 m/s")
+
+        if self.clearance < 0.3:
+            raise ValueError("Clearance must be at least 0.3 m")
+
+        if (
+            not math.isfinite(self.buffer_cost_ratio)
+            or self.buffer_cost_ratio < 1.0
+        ):
+            raise ValueError("Invalid buffer_cost_ratio")
+
+        for name in ("preferred_clearance_extra", "goal_margin"):
+            value = getattr(self, name)
+
+            if not math.isfinite(value) or value < 0:
+                raise ValueError(f"Invalid parameter: {name}")
+
+        if self.unknown_cell_cost < 2:
+            raise ValueError("Invalid unknown_cell_cost")
+
+        if self.max_repeated_blocks < 1:
+            raise ValueError("Invalid max_repeated_blocks")
+
+        if (
+            self.goal_tracking_tolerance + self.goal_margin
+            >= self.waypoint_tolerance
+        ):
+            raise ValueError("Invalid waypoint tolerances")
+
+        if self.close_path_tolerance > self.path_tolerance:
+            raise ValueError("Invalid path tolerances")
+
+        if len(offsets_x) != len(offsets_y) or len(offsets_x) < 4:
+            raise ValueError("Route must contain at least four points")
+
+        if not all(
+            math.isfinite(value)
+            for value in list(offsets_x) + list(offsets_y)
+        ):
+            raise ValueError("Invalid waypoint coordinates")
 
     def mark_sensor_received(self, name):
         setattr(
@@ -250,6 +403,7 @@ class FlightTestNode(Node):
 
     def map_callback(self, message):
         self.map_msg = message
+        self.mark_sensor_received("map")
 
     def scan_callback(self, message):
         self.scan = message
@@ -292,7 +446,7 @@ class FlightTestNode(Node):
 
         stale = []
 
-        for name in ("scan", "odometry", "status", "pose"):
+        for name in ("scan", "odometry", "status", "pose", "map"):
             stamp = getattr(
                 self, f"{name}_received_at"
             )
@@ -306,16 +460,40 @@ class FlightTestNode(Node):
             wall_age = now - stamp
             sim_age = sim_now - sim_stamp
 
-            if (
-                wall_age > self.sensor_timeout
-                or sim_age > self.sensor_timeout
-                or sim_age < 0
+            if name == "map":
+                wall_limit = self.map_wall_timeout
+            elif name == "status":
+                wall_limit = self.status_wall_timeout
+            else:
+                wall_limit = self.sensor_timeout
+
+            sim_limit = (
+                self.map_timeout if name == "map"
+                else self.sensor_timeout
+            )
+
+            if sensor_is_stale(
+                wall_age, sim_age,
+                sim_limit, wall_limit
             ):
                 stale.append(
                     f"{name}: "
                     f"wall={wall_age:.2f}s, "
                     f"sim={sim_age:.2f}s"
                 )
+
+        if not stale and self.scan is not None:
+            transforms = (
+                ("map", "base_link"),
+                ("odom", "map"),
+                ("map", self.scan.header.frame_id)
+            )
+
+            for target, source in transforms:
+                if not self.tf_buffer.can_transform(
+                    target, source, Time()
+                ):
+                    stale.append(f"TF: {source} -> {target}")
 
         return stale
 
@@ -548,9 +726,18 @@ class FlightTestNode(Node):
             self.scan, direction, yaw
         )
 
-        return (
-            distance is None
-            or distance <= self.stop_distance
+        if distance is None or distance <= self.stop_distance:
+            return True
+
+        lookahead = min(
+            math.dist(position, target),
+            self.stop_distance
+            + self.max_speed * self.braking_time
+            + 0.15
+        )
+
+        return path_obstacle_ahead(
+            self.scan, direction, yaw, lookahead
         )
 
     def control_loop(self):

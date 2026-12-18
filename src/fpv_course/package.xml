@@ -4,7 +4,7 @@
   <name>fpv_course</name>
   <version>0.0.0</version>
   <description>Autonomous UAV navigation in simulation</description>
-  <maintainer email="anna@todo.todo">anna</maintainer>
+  <maintainer email="152866337+AbramiakA@users.noreply.github.com">Anna Abramiak</maintainer>
   <license>Apache-2.0</license>
 
   <depend>rclpy</depend>
