@@ -127,7 +127,7 @@
     python3 -m coverage run --source=fpv_course -m pytest src/fpv_course/test/test_course.py src/fpv_course/test/test_node.py src/fpv_course/test/test_motion_optimization.py src/fpv_course/test/test_sensor_timing.py -q
     python3 -m coverage report -m
 
-Усі 68 тести пройдено. Покриття пакета — 75%.\n
+Усі 68 тестів пройдено успішно. Покриття пакета — 75%.
 ## Результати
 
 Перевірку T1 пройдено успішно.
